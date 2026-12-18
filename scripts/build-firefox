@@ -21,9 +21,12 @@ manifest.browser_specific_settings = {
     id: "browser-extension@pullapprove.com",
     strict_min_version: "140.0",
     // What the extension sends to PullApprove: the token it was connected
-    // with, and which pull requests are being viewed.
+    // with, and which pull requests are being viewed. Optionally, reports of
+    // GitHub page elements it couldn't find (error reports, which Firefox
+    // allows only as optional; background.js checks for the user's consent).
     data_collection_permissions: {
       required: ["authenticationInfo", "websiteActivity"],
+      optional: ["technicalAndInteraction"],
     },
   },
 };

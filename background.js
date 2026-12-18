@@ -45,6 +45,18 @@ function storeToken(message, sender, sendResponse) {
     .catch(() => sendResponse({ ok: false }));
 }
 
+// Firefox lets the user turn off sending error reports, which it counts as
+// "technicalAndInteraction" data, a category an add-on can only declare as
+// optional (see scripts/build-firefox). Chrome and Safari have no such
+// setting, and their permissions have no data_collection list.
+async function mayReportMissingElements() {
+  const granted = await chrome.permissions.getAll();
+  return (
+    !granted.data_collection ||
+    granted.data_collection.includes("technicalAndInteraction")
+  );
+}
+
 async function fetchPullRequest(message, sendResponse) {
   // The token only ever goes to PullApprove's extension endpoints: the URL
   // is parsed (so `..` segments can't escape the path) and a redirect
@@ -76,7 +88,11 @@ async function fetchPullRequest(message, sendResponse) {
     // GitHub elements the page couldn't find, which PullApprove records as
     // errors so a change to GitHub's markup gets noticed (see
     // takeUnsentReports in components/github.js).
-    if (typeof message.missing === "string" && message.missing) {
+    if (
+      typeof message.missing === "string" &&
+      message.missing &&
+      (await mayReportMissingElements())
+    ) {
       headers["PullApprove-Extension-Missing"] = message.missing;
     }
     const response = await fetch(message.url, {

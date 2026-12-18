@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-18
+
+- Works with GitHub's classic Files changed page, which is what you get with the "New Files Changed Experience" feature preview turned off. The All / Mine toggle shows above the file tree, files in your scopes are marked in the tree and on their diffs, and "Mine" hides the other files and the folders left empty. Previously only the new Files changed page was supported.
+- When a part of GitHub's page the extension depends on goes missing (usually because GitHub changed its markup), the extension now tells PullApprove which element and which page, along with its next pull request check, so a break is noticed without waiting for someone to report it. Nothing else about the page is sent. In Firefox this is the optional "technical and interaction data" you can turn off when installing.
+
 ## [0.5.1] - 2026-11-19
 
 - Works with GitHub's new pull request "Overview" page (the feature preview). The PullApprove sidebar shows at the top of the Overview's sidebar, and so do PullApprove v3 reports, which the Overview hides in its collapsed checks list. The classic Conversation page works the same as before.
