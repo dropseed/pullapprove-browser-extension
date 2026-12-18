@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.3] - 2026-12-18
+
+- Stops reporting the Files changed file tree filter as missing after you leave the Files changed tab. The check runs a few seconds later, and in 0.5.2 it didn't confirm you were still on that tab.
+
 ## [0.5.2] - 2026-12-18
 
 - Works with GitHub's classic Files changed page, which is what you get with the "New Files Changed Experience" feature preview turned off. The All / Mine toggle shows above the file tree, files in your scopes are marked in the tree and on their diffs, and "Mine" hides the other files and the folders left empty. Previously only the new Files changed page was supported.

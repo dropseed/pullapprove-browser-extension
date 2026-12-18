@@ -93,27 +93,52 @@ export function treeFileLinkDigest(link) {
 // Where the Files tab's All/Mine toggle goes: right after each file tree
 // filter box, or on the classic page, after the box's wrapper (the box and
 // its search icon). A box that should be there and isn't is reported.
+//
+// The check runs again 3s later against the page as it is then. Leaving the
+// Files tab removes its content before the extension's Files tab code is torn
+// down, and the classic page renders after a moment of looking like neither
+// page, so a box is reported only if the same page still wants it.
 export function findFileTreeFilterAnchors(classic) {
   if (classic) {
     const boxes = document.querySelectorAll(SELECTORS.classicFileTreeFilter);
-    // A single-file pull request has no file tree, so no filter box either.
-    if (
-      boxes.length === 0 &&
-      document.querySelector(SELECTORS.classicFileTree)
-    ) {
-      reportIfStillMissing("classicFileTreeFilter", () =>
-        document.querySelector(SELECTORS.classicFileTreeFilter)
+    if (boxes.length === 0) {
+      reportIfStillMissing(
+        "classicFileTreeFilter",
+        () => !classicFileTreeFilterExpected()
       );
     }
     return [...boxes].map((box) => box.parentElement);
   }
   const boxes = document.querySelectorAll(SELECTORS.fileTreeFilter);
   if (boxes.length === 0) {
-    reportIfStillMissing("fileTreeFilter", () =>
-      document.querySelector(SELECTORS.fileTreeFilter)
+    reportIfStillMissing(
+      "fileTreeFilter",
+      () =>
+        !onFilesTab() ||
+        filesViewIsClassic() ||
+        document.querySelector(SELECTORS.fileTreeFilter)
     );
   }
   return [...boxes];
+}
+
+// The classic page should have a filter box: it's showing, with a file tree
+// (a single-file pull request has neither), and the box isn't there.
+function classicFileTreeFilterExpected() {
+  return (
+    onFilesTab() &&
+    filesViewIsClassic() &&
+    Boolean(document.querySelector(SELECTORS.classicFileTree)) &&
+    !document.querySelector(SELECTORS.classicFileTreeFilter)
+  );
+}
+
+// The URL is the Files changed tab (/files, or /changes, which GitHub
+// redirects /files to on the new page).
+function onFilesTab() {
+  return /\/pull\/\d+\/(?:files|changes)(?:\/|$)/.test(
+    window.location.pathname
+  );
 }
 
 // The classic Files changed page, not the React one.
@@ -159,7 +184,7 @@ export function takeUnsentReports() {
 // Which page a report came from: the tab, and which of GitHub's two versions
 // of it. A first tab missing both sidebars is just "conversation".
 function describePage() {
-  if (/\/pull\/\d+\/(?:files|changes)(?:\/|$)/.test(window.location.pathname)) {
+  if (onFilesTab()) {
     return filesViewIsClassic() ? "files/classic" : "files/react";
   }
   const sidebar = findSidebar();
