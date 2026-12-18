@@ -25,23 +25,47 @@ export const SELECTORS = {
   // links aren't in the page); v3 asks GitHub for its statuses there, via
   // fetchStatusChecks.
   timeline: ".pull-discussion-timeline",
-  // Files tab. The "Filter files..." box the All/Mine toggle goes under,
+  // Two pages serve the Files changed tab too: the React files view, and the
+  // classic one (`?new_files_changed=false` shows it for one visit; turning
+  // off the "New Files Changed Experience" feature preview shows it for
+  // good). Each selector below says which page it's for, or "both".
+  //
+  // Classic: the diff list. Its presence is how the classic page is told
+  // apart from the React one, with or without a file tree.
+  classicFilesView: "#files.diff-view",
+  // React: the "Filter files..." box the All/Mine toggle goes under,
   // rendered twice: in the sidebar tree and in the narrow layout's Files
   // drawer. Missing: no toggle.
   fileTreeFilter: "#diff-file-tree-filter",
-  // Files tab. Each file's diff container, id `diff-<sha256(path)>`; its
-  // parent is the entry the filter hides. Missing: no marks, no hiding.
+  // Classic: the "Filter changed files" box. Its parent (the box and its
+  // search icon) is what the toggle goes under. Only there when the file tree
+  // is, which a single-file pull request doesn't have. Missing: no toggle.
+  classicFileTreeFilter: "#file-tree-filter-field",
+  // Classic: the file tree. Its rows are found inside it.
+  classicFileTree: "file-tree",
+  // Both: each file's diff container, id `diff-<sha256(path)>`; its parent
+  // is the entry the filter hides (classic: a <copilot-diff-entry>).
+  // Missing: no marks, no hiding.
   diffContainers: "div[id^='diff-']",
-  // Files tab. The filename heading inside a diff container, where the scope
-  // label goes. A hashed class with a stable prefix. Missing: no header
-  // labels (tree marks still work).
-  fileHeading: "h3[class*='file-name']",
-  // Files tab. Tree rows: id is the file's path (directories too). Missing:
-  // the tree isn't filtered.
+  // Both: the filename inside a diff container, where the scope label goes
+  // after it. React: a heading with a hashed class and a stable prefix.
+  // Classic: a link titled with the path, in a Truncate span. Missing: no
+  // header labels (tree marks still work).
+  fileHeading: "h3[class*='file-name'], .file-header .file-info .Truncate",
+  // React: tree rows, id is the file's path (directories too). Missing: the
+  // tree isn't filtered.
   treeItems: "[role='treeitem'][id]",
-  // Files tab. A file row's link, whose hash is the same `#diff-<digest>`
-  // anchor as the diff container. Missing: no tree marks.
+  // Classic: tree rows for files and for directories, inside the file tree.
+  // Directory rows have no id or path; they hold their files' rows. Missing:
+  // the tree isn't filtered.
+  classicTreeFiles: "[role='treeitem'][data-tree-entry-type='file']",
+  classicTreeDirectories: "[role='treeitem'][data-tree-entry-type='directory']",
+  // Both: a file row's link, whose hash is the same `#diff-<digest>` anchor
+  // as the diff container. Missing: no tree marks.
   treeFileLinks: "[role='treeitem'] a[href^='#diff-']",
+  // Classic: the filename inside a tree row's link, where the mark goes (the
+  // link is a grid, so a mark beside the label lands in the wrong cell).
+  classicTreeFileLabel: ".ActionList-item-label",
   // PR header, every tab. The Open/Draft/Merged/Closed label, a hashed class
   // with a stable prefix. Missing: a state change waits for the next poll.
   stateLabel: "[class*='StateLabel-StateLabel']",
@@ -56,6 +80,42 @@ const DIFF_ID = /^diff-([0-9a-f]{64})$/;
 // GitHub uses (`diff-file-tree-filter`, `diff-comparison-viewer-container`).
 export function diffContainerDigest(container) {
   return container.id.match(DIFF_ID)?.[1];
+}
+
+// The digest a tree row's file link points to (its `#diff-<digest>` hash).
+export function treeFileLinkDigest(link) {
+  return link.hash.slice(1).match(DIFF_ID)?.[1];
+}
+
+// Where the Files tab's All/Mine toggle goes: right after each file tree
+// filter box, or on the classic page, after the box's wrapper (the box and
+// its search icon). A box that should be there and isn't is reported.
+export function findFileTreeFilterAnchors(classic) {
+  if (classic) {
+    const boxes = document.querySelectorAll(SELECTORS.classicFileTreeFilter);
+    // A single-file pull request has no file tree, so no filter box either.
+    if (
+      boxes.length === 0 &&
+      document.querySelector(SELECTORS.classicFileTree)
+    ) {
+      reportIfStillMissing("classicFileTreeFilter", () =>
+        document.querySelector(SELECTORS.classicFileTreeFilter)
+      );
+    }
+    return [...boxes].map((box) => box.parentElement);
+  }
+  const boxes = document.querySelectorAll(SELECTORS.fileTreeFilter);
+  if (boxes.length === 0) {
+    reportIfStillMissing("fileTreeFilter", () =>
+      document.querySelector(SELECTORS.fileTreeFilter)
+    );
+  }
+  return [...boxes];
+}
+
+// The classic Files changed page, not the React one.
+export function filesViewIsClassic() {
+  return Boolean(document.querySelector(SELECTORS.classicFilesView));
 }
 
 // The PR sidebar on the first tab, as { element, overview } (overview: the
@@ -117,6 +177,8 @@ export function reportIfStillMissing(
 // page that says all of this. After a client-side hop from another tab the
 // blob still describes that other tab, so the URL (which carries a selected
 // commit range) is the fallback and the rarer partial views go undetected.
+// The classic files view has no blob at all, so there the URL is the only
+// check.
 export function filesViewIsPartial() {
   const changes = embeddedChangesRoute();
   if (changes) {

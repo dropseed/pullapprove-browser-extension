@@ -5,13 +5,21 @@
 // into view, so one observer re-applies both the marks and the filter on
 // every DOM change. GitHub keys a file's diff and its tree row by the same
 // `#diff-<digest>` anchor, so one lookup serves both.
+//
+// Some people use GitHub's classic files view instead, a server-rendered
+// page with its own markup. The diff containers and their anchors are the
+// same there; the toggle's place, the tree marks, and the tree rows are not,
+// so those parts are told which page they're on (filesViewIsClassic).
 
 import {
   SELECTORS,
   diffContainerDigest,
   diffDigest,
+  filesViewIsClassic,
   filesViewIsPartial,
+  findFileTreeFilterAnchors,
   reportIfStillMissing,
+  treeFileLinkDigest,
 } from "../github";
 import { statusOf } from "./status";
 import { logoElement } from "./logo";
@@ -95,14 +103,15 @@ export default class FilesTab {
   }
 
   apply() {
-    this.ensureButton();
-    this.markFiles();
-    this.applyFilter();
+    const classic = filesViewIsClassic();
+    this.ensureButton(classic);
+    this.markFiles(classic);
+    this.applyFilter(classic);
   }
 
   // --- Marks: a scope label on the file header, the mark on the tree row ---
 
-  markFiles() {
+  markFiles(classic) {
     document.querySelectorAll(SELECTORS.diffContainers).forEach((diff) => {
       const file = this.myFiles.get(diffContainerDigest(diff));
       if (!file) {
@@ -120,8 +129,16 @@ export default class FilesTab {
     });
 
     document.querySelectorAll(SELECTORS.treeFileLinks).forEach((link) => {
-      const file = this.myFiles.get(link.hash.slice("#diff-".length));
-      if (file && !link.parentElement.querySelector(`.${MARK_CLASS}`)) {
+      const file = this.myFiles.get(treeFileLinkDigest(link));
+      if (!file) {
+        return;
+      }
+      if (classic) {
+        const label = link.querySelector(SELECTORS.classicTreeFileLabel);
+        if (label && !label.querySelector(`.${MARK_CLASS}`)) {
+          label.append(this.treeMarker(file));
+        }
+      } else if (!link.parentElement.querySelector(`.${MARK_CLASS}`)) {
         link.insertAdjacentElement("afterend", this.treeMarker(file));
       }
     });
@@ -188,19 +205,14 @@ export default class FilesTab {
   }
 
   // Below GitHub's file tree filter box: an "All files / Your scopes" toggle.
-  // GitHub renders the filter box once for the sidebar tree and again in the
-  // narrow layout's Files drawer, so each gets its own controls and they
-  // share the state.
-  ensureButton() {
-    const filterBoxes = document.querySelectorAll(SELECTORS.fileTreeFilter);
-    if (filterBoxes.length === 0) {
-      reportIfStillMissing("fileTreeFilter", () =>
-        document.querySelector(SELECTORS.fileTreeFilter)
-      );
-    }
-    filterBoxes.forEach((anchor) => {
+  // The React page renders the filter box once for the sidebar tree and again
+  // in the narrow layout's Files drawer, so each gets its own controls and
+  // they share the state. The classic page has one, inside a wrapper with its
+  // search icon, and the toggle goes under the wrapper.
+  ensureButton(classic) {
+    findFileTreeFilterAnchors(classic).forEach((anchor) => {
       if (!anchor.nextElementSibling?.classList.contains(ROW_CLASS)) {
-        anchor.insertAdjacentElement("afterend", this.controls());
+        anchor.insertAdjacentElement("afterend", this.controls(classic));
       }
     });
 
@@ -222,9 +234,11 @@ export default class FilesTab {
   // matches the filter box above it in both themes. "Mine" is GitHub's own
   // word for this (the comments sidebar); the PullApprove mark on it is what
   // separates it from GitHub's CODEOWNERS "Only files owned by you".
-  controls() {
+  controls(classic) {
     const row = document.createElement("div");
-    row.className = `${ROW_CLASS} mt-2`;
+    // The classic filter box's wrapper already has space below it, and the
+    // tree follows right after the toggle; the React box has neither.
+    row.className = `${ROW_CLASS} ${classic ? "mb-2" : "mt-2"}`;
 
     // One-word labels, like GitHub's "All | Unresolved | Mine" in the comments
     // sidebar; the count rides on the option people are here for. Full width
@@ -274,7 +288,7 @@ export default class FilesTab {
     return item;
   }
 
-  applyFilter() {
+  applyFilter(classic) {
     if (!this.active) {
       if (this.hiddenAny) {
         this.unhideAll();
@@ -293,13 +307,41 @@ export default class FilesTab {
       }
     });
 
-    // Tree rows are addressed by path, directories by their path too.
+    if (classic) {
+      this.filterClassicTree();
+    } else {
+      this.filterTree();
+    }
+  }
+
+  // React tree rows are addressed by path, directories by their path too.
+  filterTree() {
     document.querySelectorAll(SELECTORS.treeItems).forEach((item) => {
       const isDirectory = item.hasAttribute("aria-expanded");
       const keep = isDirectory
         ? this.myDirs.has(item.id)
         : this.myPaths.has(item.id);
       this.setHidden(item, keep);
+    });
+  }
+
+  // Classic tree rows for files are addressed by digest. Directory rows have
+  // no path (GitHub joins single-child directories into one row, like
+  // ".github/workflows"), but they hold their files' rows, so a directory
+  // stays when any file row inside it does.
+  filterClassicTree() {
+    const tree = document.querySelector(SELECTORS.classicFileTree);
+    if (!tree || !this.digestsReady) {
+      return;
+    }
+    tree.querySelectorAll(SELECTORS.classicTreeFiles).forEach((item) => {
+      const link = item.querySelector(SELECTORS.treeFileLinks);
+      const digest = link && treeFileLinkDigest(link);
+      this.setHidden(item, this.myFiles.has(digest));
+    });
+    const visibleFile = `${SELECTORS.classicTreeFiles}:not([${HIDDEN_ATTR}])`;
+    tree.querySelectorAll(SELECTORS.classicTreeDirectories).forEach((item) => {
+      this.setHidden(item, Boolean(item.querySelector(visibleFile)));
     });
   }
 
