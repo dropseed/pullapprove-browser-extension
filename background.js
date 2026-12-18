@@ -68,14 +68,21 @@ async function fetchPullRequest(message, sendResponse) {
       return;
     }
 
+    const headers = {
+      Accept: "application/json",
+      "PullApprove-Extension": chrome.runtime.getManifest().version,
+      Authorization: `Bearer ${token}`,
+    };
+    // GitHub elements the page couldn't find, which PullApprove records as
+    // errors so a change to GitHub's markup gets noticed (see
+    // takeUnsentReports in components/github.js).
+    if (typeof message.missing === "string" && message.missing) {
+      headers["PullApprove-Extension-Missing"] = message.missing;
+    }
     const response = await fetch(message.url, {
       credentials: "omit",
       redirect: "error",
-      headers: {
-        Accept: "application/json",
-        "PullApprove-Extension": chrome.runtime.getManifest().version,
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
     });
     if (response.status === 401) {
       // Revoked or expired. Removing it also tells open PR tabs to refetch

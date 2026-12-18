@@ -5,8 +5,11 @@
 // Each selector says what it is and which part of the extension stops
 // working if it goes missing; everything else degrades silently. Callers
 // report a selector that found nothing where it was expected, via
-// reportIfStillMissing, so a "the extension disappeared" report can be answered
-// from the console.
+// reportIfStillMissing. A report is logged to the console and sent to
+// PullApprove with the next pull request lookup (takeUnsentReports), which
+// records it as an error, so a change on GitHub's side is noticed from
+// people's use of the extension instead of waiting for someone to say
+// "the extension disappeared".
 
 export const SELECTORS = {
   // Two pages serve a pull request's first tab: the classic Conversation
@@ -130,21 +133,46 @@ export function findSidebar() {
 }
 
 // Something about GitHub that stopped matching what the extension expects,
-// logged once per page load (GitHub's client-side navigation doesn't count
-// as a new one).
+// reported once per page load (GitHub's client-side navigation doesn't count
+// as a new one): logged to the console, and kept with the page it was on
+// until the next pull request lookup sends it to PullApprove.
 const reported = new Set();
+const unsent = new Map();
 
-function debugOnce(name, message) {
+function reportOnce(name, message) {
   if (!reported.has(name)) {
     reported.add(name);
+    unsent.set(name, describePage());
     console.debug(`PullApprove: ${message}`);
   }
+}
+
+// The reports not yet sent to PullApprove, as "name@page" strings, which the
+// caller is now responsible for sending. The names are the SELECTORS keys
+// (plus "statusChecks"); PullApprove accepts only the ones it knows.
+export function takeUnsentReports() {
+  const reports = [...unsent].map(([name, page]) => `${name}@${page}`);
+  unsent.clear();
+  return reports;
+}
+
+// Which page a report came from: the tab, and which of GitHub's two versions
+// of it. A first tab missing both sidebars is just "conversation".
+function describePage() {
+  if (/\/pull\/\d+\/(?:files|changes)(?:\/|$)/.test(window.location.pathname)) {
+    return filesViewIsClassic() ? "files/classic" : "files/react";
+  }
+  const sidebar = findSidebar();
+  if (!sidebar) {
+    return "conversation";
+  }
+  return sidebar.overview ? "conversation/overview" : "conversation/classic";
 }
 
 // GitHub renders its pages in stages, so a selector that finds nothing right
 // after a navigation usually just hasn't rendered yet. `isPresent` is checked
 // again once things have settled, and the selector is reported (once, via
-// debugOnce) only if it's still missing then.
+// reportOnce) only if it's still missing then.
 const pending = new Set();
 
 export function reportIfStillMissing(
@@ -159,7 +187,7 @@ export function reportIfStillMissing(
   setTimeout(() => {
     pending.delete(name);
     if (!isPresent()) {
-      debugOnce(
+      reportOnce(
         name,
         `GitHub element not found: ${name} (${selector}). ` +
           "GitHub's markup may have changed."
@@ -243,7 +271,7 @@ export async function fetchStatusChecks({ org, repo, number }) {
       url: check.targetUrl || null,
     }));
   } catch (error) {
-    debugOnce(
+    reportOnce(
       "statusChecks",
       `couldn't read the pull request's status checks from ${path}: ${error}`
     );

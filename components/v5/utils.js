@@ -1,3 +1,5 @@
+import { takeUnsentReports } from "../github";
+
 // background.js has its own copy of this (it isn't bundled); keep them the same.
 const BASE_URL = "https://5.pullapprove.com";
 
@@ -10,6 +12,9 @@ const BASE_URL = "https://5.pullapprove.com";
 //
 // The endpoint path carries the payload version this build understands; the
 // request carries this build's version so the server can tell builds apart.
+//
+// Any GitHub elements the page reported missing since the last lookup go
+// along with it (see takeUnsentReports in github.js).
 export async function fetchPullRequest({ org, repo, number }) {
   const url = `${BASE_URL}/extension/v1/gh/${encodeURIComponent(
     org
@@ -19,6 +24,7 @@ export async function fetchPullRequest({ org, repo, number }) {
     response = await chrome.runtime.sendMessage({
       type: "fetchPullRequest",
       url,
+      missing: takeUnsentReports().join(","),
     });
   } catch (error) {
     // The service worker went away mid-request, or the extension was updated
